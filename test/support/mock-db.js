@@ -43,25 +43,67 @@ const FEEDBACK_SCHEMA = {
   feedback_ai_log: ['id', 'feedback_id', 'action', 'actor', 'outcome', 'detail', 'created_at', 'updated_at']
 };
 const IDENTITY_SCHEMA = {
-  company_id_cards: ['id', 'staff_id', 'full_name', 'job_title', 'department', 'issue_date', 'expiry_date', 'status', 'status_reason', 'status_changed_at', 'photo_path', 'photo_mime', 'token_hash', 'token_encrypted', 'token_issued_at', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+  company_id_cards: ['id', 'staff_id', 'full_name', 'job_title', 'department', 'issue_date', 'expiry_date', 'status', 'status_reason', 'status_changed_at', 'photo_path', 'photo_mime', 'token_hash', 'token_encrypted', 'token_issued_at', 'created_by', 'updated_by', 'created_at', 'updated_at',
+    'category_id', 'department_id', 'job_title_id', 'employee_number', 'classification', 'designation', 'executive_number', 'appointment_date', 'office', 'is_signatory', 'contractor_organization', 'contract_reference', 'authorization_status', 'authorized_by', 'authorized_at'],
   verification_requests: ['id', 'reference', 'card_id', 'lookup_method', 'submitted_staff_id', 'requester_name', 'requester_email', 'requester_organization', 'relationship', 'reason', 'reason_other', 'purpose', 'consent_at', 'status', 'suspected_spam', 'submitter_hash', 'duplicate_hash', 'confirmation_status', 'confirmation_attempts', 'confirmation_error', 'reviewed_by', 'completed_at', 'created_at', 'updated_at'],
   verification_results: ['id', 'request_id', 'outcome', 'rejection_reason', 'verified_name', 'verified_position', 'verified_staff_id', 'decided_by', 'decided_at', 'token_hash', 'token_expires_at', 'email_status', 'email_attempts', 'email_error', 'email_sent_at', 'created_at', 'updated_at'],
   verification_notes: ['id', 'request_id', 'note', 'admin_username', 'created_at'],
   verification_audit_logs: ['id', 'card_id', 'request_id', 'action', 'actor', 'details', 'created_at']
 };
-if (MIGRATED) Object.assign(SCHEMA, EMAIL_SCHEMA, FEEDBACK_SCHEMA, IDENTITY_SCHEMA);
+// database/migrations/2026-12-26-corporate-id-management.sql
+const CORPORATE_SCHEMA = {
+  id_categories: ['id', 'code', 'name', 'description', 'field_set', 'classifications', 'department_rule', 'default_validity_months', 'max_validity_months', 'restricted', 'can_sign', 'can_head_department', 'accent_color', 'accent_style', 'template_id', 'last_number', 'sort_order', 'is_active', 'created_at', 'updated_at'],
+  department_groups: ['id', 'name', 'sort_order', 'created_at', 'updated_at'],
+  departments: ['id', 'group_id', 'name', 'head_card_id', 'is_active', 'created_at', 'updated_at'],
+  job_titles: ['id', 'title', 'category_id', 'department_id', 'is_active', 'created_at', 'updated_at'],
+  id_card_templates: ['id', 'name', 'description', 'is_default', 'is_active', 'current_version_id', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+  id_card_template_versions: ['id', 'template_id', 'version', 'front_path', 'front_mime', 'back_path', 'back_mime', 'layout', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+  id_card_settings: ['id', 'number_prefix', 'signatory_name', 'signatory_title', 'signature_path', 'signature_mime', 'verification_instructions', 'updated_by', 'updated_at'],
+  special_announcements: ['id', 'title', 'message', 'occasion', 'image_url', 'link_url', 'link_label', 'text_color', 'background_color', 'accent_color', 'animation', 'position', 'scope', 'starts_at', 'ends_at', 'timezone', 'published', 'priority', 'dismissible', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+  announcement_settings: ['id', 'enabled', 'max_visible', 'default_timezone', 'updated_by', 'updated_at']
+};
+if (MIGRATED) {
+  Object.assign(SCHEMA, EMAIL_SCHEMA, FEEDBACK_SCHEMA, IDENTITY_SCHEMA, CORPORATE_SCHEMA);
+  SCHEMA.users.push('executive_authority');
+  SCHEMA.company_settings.push('cac_registration_type', 'tagline', 'brand_primary_color', 'brand_secondary_color');
+}
+// The database as it is between the two identity migrations
+if (process.argv.includes('--before-corporate')) {
+  Object.keys(CORPORATE_SCHEMA).forEach(t => delete SCHEMA[t]);
+  SCHEMA.company_id_cards = SCHEMA.company_id_cards.slice(0, SCHEMA.company_id_cards.indexOf('category_id'));
+  SCHEMA.users.pop(); SCHEMA.company_settings.splice(-4);
+}
 if (process.argv.includes('--before-comms')) {
   ['feedback_emails', 'feedback_ai_settings', 'feedback_ai_log'].forEach(t => delete SCHEMA[t]);
   SCHEMA.feedback = SCHEMA.feedback.slice(0, SCHEMA.feedback.indexOf('confirmation_status'));
 }
 const UNIQUE = { company_id_cards: ['staff_id'], verification_requests: ['reference'], verification_results: ['request_id'], products: ['slug'], feedback: ['reference'], feedback_external: ['product_id', 'source', 'external_id'], testimonials: ['feedback_id'], email_subscribers: ['email'], email_suppressions: ['email'], email_events: ['event_key'], email_campaign_recipients: ['campaign_id', 'email'], email_settings: ['id'] };
+// Unique without regard to upper and lower case, as the migration's lower(name) indexes
+const NAMES = { id_categories: [['name'], ['code']], department_groups: [['name']], departments: [['name']], id_card_templates: [['name']], job_titles: [['title', 'category_id', 'department_id']] };
+const nameClash = (t, row, self) => (NAMES[t] || []).some(keys => db[t].some(r => r !== self && keys.every(k => String(r[k] ?? '').toLowerCase() === String(row[k] ?? '').toLowerCase())))
+  || (t === 'company_id_cards' && ['employee_number', 'executive_number'].some(k => row[k] && row.status !== 'revoked' && db[t].some(r => r !== self && r.status !== 'revoked' && String(r[k] ?? '').toLowerCase() === String(row[k]).toLowerCase())));
+/** The company ID number trigger: the next free number of the category. Returns an error or null. */
+function giveNumber(row) {
+  if (row.staff_id) return null;
+  const cat = (db.id_categories || []).find(c => c.id === row.category_id);
+  if (!cat) return { code: '23514', message: 'Choose an ID category' };
+  const prefix = (db.id_card_settings[0] || {}).number_prefix || 'SB';
+  do { cat.last_number += 1; row.staff_id = `${prefix}-${cat.code}-${String(cat.last_number).padStart(3, '0')}`; } while (db.company_id_cards.some(r => r.staff_id === row.staff_id));
+  return null;
+}
 const uniqueClash = (t, keys, row) => db[t].find(r => keys.every(c => r[c] === row[c] && row[c] !== undefined && row[c] !== null));
 const clash = (t, row) => (UNIQUE[t] && uniqueClash(t, UNIQUE[t], row)) || (t === 'feedback' && uniqueClash(t, UNIQUE.feedback_external, row))
   || (t === 'company_id_cards' && uniqueClash(t, ['token_hash'], row))
   // the partial unique index: one open request per person asking and card
   || (t === 'verification_requests' && db[t].find(r => r.duplicate_hash === row.duplicate_hash && ['pending', 'under_review'].includes(r.status)));
 const DEFAULTS = {
-  company_id_cards: { status: 'active' },
+  company_id_cards: { status: 'active', is_signatory: false, authorization_status: 'not_applicable' },
+  id_categories: { field_set: 'none', classifications: [], department_rule: 'optional', default_validity_months: 24, restricted: false, can_sign: false, can_head_department: true, accent_style: 'none', last_number: 0, sort_order: 0, is_active: true },
+  department_groups: { sort_order: 0 }, departments: { is_active: true }, job_titles: { is_active: true },
+  id_card_templates: { is_default: false, is_active: true },
+  id_card_settings: { number_prefix: 'SB', verification_instructions: 'Scan the QR code to request verification of this card.' },
+  special_announcements: { published: false, priority: 5, dismissible: true, scope: 'site' },
+  announcement_settings: { enabled: true, max_visible: 2, default_timezone: 'Africa/Lagos' },
   verification_requests: { status: 'pending', suspected_spam: false, confirmation_status: 'pending', confirmation_attempts: 0 },
   verification_results: { email_status: 'pending', email_attempts: 0 },
   products: { is_active: true, display_order: 0 },
@@ -79,7 +121,7 @@ const DEFAULTS = {
   reviews: { rating: 5, featured: false, published: false },
   blog_posts: { author: 'SHEREBOY TECH LTD', featured: false, published: false },
   contact_messages: { read: false },
-  users: { role: 'admin' },
+  users: { role: 'admin', executive_authority: false },
   media_assets: { is_private: false }
 };
 // A seed may carry its own schema (e.g. the blog's) and many-to-one relations
@@ -264,6 +306,8 @@ function handleRest(req, res, t, q, body) {
     for (const it of items) for (const k of Object.keys(it)) if (!SCHEMA[t].includes(k)) return send(res, 400, { code: 'PGRST204', message: `Could not find the '${k}' column of '${t}' in the schema cache` });
     if (t === 'users' && items.some(it => db.users.some(u => u.username === it.username))) return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint "users_username_key"' });
     const prefer = req.headers.prefer || '';
+    if (t === 'company_id_cards' && SCHEMA.id_categories) for (const it of items) { const problem = giveNumber(it); if (problem) return send(res, 400, problem); }
+    if (items.some(it => nameClash(t, it))) return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint' });
     if (UNIQUE[t] || t === 'feedback') {
       const kept = [];
       for (const it of items) {
@@ -283,7 +327,12 @@ function handleRest(req, res, t, q, body) {
     for (const k of Object.keys(body)) if (!SCHEMA[t].includes(k)) return send(res, 400, { code: 'PGRST204', message: `Could not find the '${k}' column of '${t}' in the schema cache` });
     const r = applyQuery(t, db[t], q);
     if (r.error) return send(res, 400, r.error);
+    if (r.rows.some(row => nameClash(t, { ...row, ...body }, row))) return send(res, 409, { code: '23505', message: 'duplicate key value violates unique constraint' });
+    if (t === 'company_id_cards' && r.rows.some(row => (body.staff_id && body.staff_id !== row.staff_id) || (row.category_id && body.category_id !== undefined && body.category_id !== row.category_id))) return send(res, 400, { code: '23514', message: 'A company ID number or category cannot be changed' });
     r.rows.forEach(row => Object.assign(row, body));
+    // Renames follow to the cards
+    if (t === 'departments' && body.name) r.rows.forEach(d => db.company_id_cards.filter(c => c.department_id === d.id && c.status !== 'revoked').forEach((c) => { c.department = d.name; }));
+    if (t === 'job_titles' && body.title) r.rows.forEach(j => db.company_id_cards.filter(c => c.job_title_id === j.id && c.status !== 'revoked').forEach((c) => { c.job_title = j.title; }));
     return respondRows(req, res, t, r.rows, r.rows.length, q);
   }
   if (req.method === 'DELETE') {

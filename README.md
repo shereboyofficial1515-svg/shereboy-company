@@ -286,7 +286,7 @@ limited to 10 recipients per send and 50 per 24 hours. Bulk email goes only to c
    that Resend is set up (section 17).
 5. Deploy, register one person, print the card, scan it with a phone and approve the request.
 
-**How it works:** only administrators (not editors) see **Admin > Identity Verification** and
+**How it works:** only administrators (not editors) see **Admin > ID Card Management** and
 **Verification Requests**. A QR code holds a random address and nothing about the person. Scanning it
 opens the request form at `/verify`; it never approves anything. After an administrator checks the
 record and decides, the requester is emailed a private link that works for 30 days.
@@ -301,6 +301,32 @@ record and decides, the requester is emailed a private link that works for 30 da
 - Bots are held back by a hidden puzzle the browser solves, plus request limits. No outside CAPTCHA
   account is needed.
 
+## 19. Corporate ID cards, departments and announcements
+
+**Set up, in this order:**
+
+1. Back up the database, then run `database/migrations/2026-12-26-corporate-id-management.sql` in the
+   Supabase **SQL Editor**, after the 2026-12-25 one. It only adds tables and columns, keeps cards that
+   already exist, and is safe to run more than once. The current site keeps working with it.
+2. Deploy the new code.
+3. In **About the Company**, check the CAC registration type, tagline, brand colours, address and phone.
+   Every card takes them from there.
+4. In **ID Card Management > Card Settings**, add the authorised signatory and signature.
+5. In **Card Templates**, upload the front and back artwork (portrait, 54 x 85.6 mm, 300 DPI: 638 x 1011
+   pixels, or 709 x 1082 with a 3 mm bleed), place the items on it and make it the default. Until then
+   cards use a plain built-in design.
+
+**ID cards:** the category decides the number (`SB-CEO-001`, `SB-STF-001`), the fields and the validity.
+Categories, departments and job titles are data: add them in the dashboard, not in code. A CEO or
+Executive card can't be downloaded or verified until someone with executive authority confirms the
+position. The main administrator has that authority and can give it to others under **Accounts**. Card
+changes, downloads and prints are written to the audit log. Editing a card or its template never changes
+its QR code. Print at 100% ("Actual size").
+
+**Announcements:** editors and administrators can prepare them, with a live preview of the homepage.
+They start and end by themselves in the chosen time zone. A page shows one per position, the highest
+priority first. Visitors who prefer reduced motion see a version that does not move.
+
 ## Project structure
 
 ```
@@ -312,7 +338,11 @@ sheroboytech/
 │   ├── admin/                # Admin dashboard (not linked from public nav)
 │   │   ├── index.html
 │   │   ├── admin.css
-│   │   └── admin.js
+│   │   ├── admin.js
+│   │   ├── identity.js       # ID cards and verification requests
+│   │   ├── id-catalogue.js   # Departments, job titles, ID categories, card settings
+│   │   ├── card-*.js         # Card layout, templates editor, PNG/PDF renderer
+│   │   └── announcements.js  # Announcement manager and live preview
 ├── server/
 │   ├── server.js             # App entry point
 │   ├── database.js           # Supabase client (service role — backend only)
@@ -338,6 +368,9 @@ sheroboytech/
 │       ├── dashboard.js
 │       ├── upload.js
 │       ├── media.js           # Media library
+│       ├── identity*.js       # Public verification + ID card administration
+│       ├── idCatalogue.js     # Departments, titles, categories, templates, card settings
+│       ├── announcements.js   # Announcements: public feed and administration
 │       └── adminUsers.js      # Admin accounts + activity log
 ├── database/schema.sql        # Run once in Supabase SQL Editor
 ├── database/migrations/       # Run in order (see step 10)

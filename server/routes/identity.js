@@ -6,14 +6,14 @@ const express = require('express');
 const router = express.Router();
 const supabase = require('../database');
 const { rateLimit, sanitizeString } = require('../middleware/security');
-const { isMissingTableError } = require('../dbCompat');
+const { isMissingTableError, queryWithFallback } = require('../dbCompat');
 const { normalizeEmail } = require('../mail/subscribers');
 const { clientIp } = require('../clientIp');
 const { createChallenge, verifySolution } = require('../botCheck');
 const { notifyNewVerificationRequest } = require('../email');
 const errorLog = require('../errorLog');
 const identityMail = require('../identityMail');
-const { REASONS, REJECTIONS, TOKEN_RE, hashToken, normalizeStaffId, STAFF_ID_RE, newReference, effectiveStatus, audit } = require('../identityShared');
+const { REASONS, REJECTIONS, TOKEN_RE, hashToken, normalizeStaffId, STAFF_ID_RE, newReference, effectiveStatus, isAuthorized, audit } = require('../identityShared');
 
 const EMAIL_DAILY_LIMIT = 5;
 const NOT_OPEN = { error: 'Identity verification is not open yet. Please check back soon.' };
@@ -127,9 +127,9 @@ router.post('/result', resultLimiter, async (req, res) => {
     let body;
     if (r.outcome === 'verified') {
       // A link must not keep vouching for a card that was suspended, revoked or has expired since
-      const { data: card, error: e3 } = await supabase.from('company_id_cards').select('status, issue_date, expiry_date').eq('id', request.card_id).maybeSingle();
+      const { data: card, error: e3 } = await queryWithFallback(full => supabase.from('company_id_cards').select(`status, issue_date, expiry_date${full ? ', authorization_status' : ''}`).eq('id', request.card_id).maybeSingle());
       if (e3) throw e3;
-      body = card && effectiveStatus(card) === 'active'
+      body = card && effectiveStatus(card) === 'active' && isAuthorized(card)
         ? { ...base, status: 'verified', name: r.verified_name, position: r.verified_position, staffId: r.verified_staff_id }
         : { ...base, status: 'not_verified', explanation: 'This result is no longer current. The identification can no longer be confirmed as valid. Please submit a new request if you still need a verification.' };
     } else {

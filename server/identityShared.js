@@ -24,7 +24,7 @@ const REJECTIONS = {
   insufficient: { label: 'Not enough information', text: 'The request did not include enough information for us to complete the verification.' },
   declined: { label: 'Request declined', text: 'We were unable to approve this verification request.' }
 };
-const MIGRATION = { error: 'Identity verification needs the latest database update. Run database/migrations/2026-12-25-identity-verification.sql.', code: 'MIGRATION_REQUIRED' };
+const MIGRATION = { error: 'ID cards need the latest database update. Run 2026-12-25-identity-verification.sql and then 2026-12-26-corporate-id-management.sql from database/migrations.', code: 'MIGRATION_REQUIRED' };
 const RESULT_LINK_DAYS = 30;
 
 // Dates on a card are calendar dates in Nigeria, whatever the server's own time zone
@@ -38,6 +38,8 @@ function effectiveStatus(card) {
   if (card.issue_date > day) return 'upcoming';
   return 'active';
 }
+/** An executive card counts only once an authorized administrator has confirmed the position. */
+const isAuthorized = (card) => !['pending', 'withdrawn'].includes(card.authorization_status);
 
 // ---------- Tokens ----------
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
@@ -74,7 +76,6 @@ const resultUrl = (token) => `${mailEnv().baseUrl}/verify/result/${token}`;
 // ---------- Human-readable numbers (never used as security tokens) ----------
 const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L
 const randomCode = (n) => Array.from({ length: n }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
-const newStaffId = () => `STL-${today().slice(0, 4)}-${randomCode(6)}`;
 const newReference = () => `VR-${today().replace(/-/g, '')}-${randomCode(6)}`;
 const STAFF_ID_RE = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const normalizeStaffId = (v) => String(v || '').trim().toUpperCase().replace(/[\s–—]+/g, '-').slice(0, 40);
@@ -94,7 +95,7 @@ async function audit(actor, action, { cardId = null, requestId = null, details =
 }
 
 module.exports = {
-  REASONS, REQUEST_STATUSES, CARD_STATUSES, REJECTIONS, MIGRATION, RESULT_LINK_DAYS, today, effectiveStatus,
+  REASONS, REQUEST_STATUSES, CARD_STATUSES, REJECTIONS, MIGRATION, RESULT_LINK_DAYS, today, effectiveStatus, isAuthorized,
   TOKEN_RE, newToken, hashToken, encryptToken, decryptToken, verifyUrl, resultUrl,
-  newStaffId, newReference, STAFF_ID_RE, normalizeStaffId, audit
+  newReference, STAFF_ID_RE, normalizeStaffId, audit
 };

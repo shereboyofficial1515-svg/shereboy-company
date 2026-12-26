@@ -165,6 +165,8 @@
           return `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(l)}</option>`;
         }).join('')}</select>`);
       }
+      case 'checks':
+        return `<fieldset class="em-fieldset ${f.full ? 'full' : ''}" id="${id}" data-field="${f.name}"><legend>${esc(f.label)}</legend>${(f.options || []).map(o => `<label class="em-check"><input type="checkbox" value="${esc(o.value)}" ${(val || []).includes(o.value) ? 'checked' : ''}> <span>${esc(o.label)}</span></label>`).join('')}${hint}</fieldset>`;
       case 'image':
       case 'document':
         return `<div class="field ${f.full ? 'full' : ''}" data-field="${f.name}"><span class="field__label">${esc(f.label)}${req}</span>${uploadHtml(f, val, id)}${hint}<p class="field__error" id="${id}_err" hidden></p></div>`;
@@ -180,6 +182,7 @@
     const el = document.getElementById(`${prefix}_${f.name}`);
     if (!el) return undefined;
     if (f.type === 'switch') return el.checked;
+    if (f.type === 'checks') return $$('input:checked', el).map(i => i.value);
     if (f.type === 'tags') return el.value.split(',').map(s => s.trim()).filter(Boolean);
     if (f.type === 'lines') return el.value.split('\n').map(s => s.trim()).filter(Boolean);
     if (f.type === 'number') return el.value === '' ? 0 : Number(el.value);
@@ -216,6 +219,7 @@
     form.innerHTML = intro + others.map(f => fieldHtml(f, initial[f.name] ?? f.default ?? '')).join('') +
       (switches.length ? `<div class="switch-grid">${switches.map(f => fieldHtml(f, initial[f.name] ?? f.default ?? false)).join('')}</div>` : '');
     $$('.upload', form).forEach(wireUpload);
+    fields.filter(f => f.search).forEach(f => window.Combo.enhance(document.getElementById(`f_${f.name}`)));
     const save = $('#formModalSave');
     save.textContent = submitLabel;
     form.onsubmit = async (e) => {
@@ -434,8 +438,8 @@
     }
   });
 
-  // Shared with the separate email center script (admin/email.js)
-  window.AdminKit = { api, json, esc, toast, confirmDialog, timeAgo, fmtDate, openDialog, closeDialog, isAdmin: () => isAdmin() };
+  // Shared with the other dashboard scripts (email, feedback, ID cards, announcements)
+  window.AdminKit = { api, json, esc, toast, confirmDialog, timeAgo, fmtDate, openDialog, closeDialog, openForm, fieldHtml, uploadHtml, wireUpload, setLoading, icon, isAdmin: () => isAdmin() };
 
   const VIEWS = {
     overview: { title: 'Overview', load: () => loadOverview() },
@@ -452,7 +456,9 @@
     security: { title: 'Security & Activity', load: () => loadActivity(), admin: true },
     system: { title: 'System', load: () => loadSystem(), admin: true },
     feedback: { title: 'Reviews & Feedback', load: () => window.FeedbackCenter && window.FeedbackCenter.load() },
-    identity: { title: 'Identity Verification Management', load: () => window.IdentityCenter && window.IdentityCenter.loadCards(), admin: true },
+    announcements: { title: 'Announcements', load: () => window.AnnouncementCenter && window.AnnouncementCenter.load() },
+    departments: { title: 'Department Management', load: () => window.IdCatalogue && window.IdCatalogue.loadDepartments(), admin: true },
+    identity: { title: 'ID Card Management', load: () => window.IdentityCenter && window.IdentityCenter.loadCards(), admin: true },
     verifications: { title: 'Verification Requests', load: () => window.IdentityCenter && window.IdentityCenter.loadRequests(), admin: true },
     email: { title: 'Email Marketing', load: () => window.EmailCenter && window.EmailCenter.load(), admin: true }
   };
@@ -660,7 +666,8 @@
     review_created: 'Review added', review_edited: 'Review edited', review_deleted: 'Review deleted', company_updated: 'Company details updated',
     contact_deleted: 'Message deleted', blog_feed_refreshed: 'SHEREBOY BLOG refreshed', affiliate_feed_refreshed: 'Affiliate products refreshed', contact_read: 'Message read', contact_unread: 'Message marked unread', file_uploaded: 'File uploaded',
     media_edited: 'File description edited', media_replaced: 'File replaced', media_deleted: 'File deleted', admin_created: 'Account created',
-    admin_updated: 'Account updated', admin_deleted: 'Account deleted'
+    admin_updated: 'Account updated', admin_deleted: 'Account deleted', announcement_created: 'Announcement added', announcement_edited: 'Announcement edited',
+    announcement_published: 'Announcement published', announcement_unpublished: 'Announcement unpublished', announcement_deleted: 'Announcement deleted', announcement_settings_updated: 'Announcement settings changed'
   };
   const actionLabel = (a) => ACTION_LABELS[a] || String(a || '').replace(/_/g, ' ');
   function renderActivityList(items) {
@@ -937,6 +944,7 @@
     { title: 'Company introduction', desc: 'Shown at the top of the About section.', fields: [
       { name: 'company_name', label: 'Company name', required: true },
       { name: 'address', label: 'Office address' },
+      { name: 'tagline', label: 'Company tagline', maxlength: 160, full: true, hint: 'Printed on ID cards when the card design includes it.' },
       { name: 'description', label: 'Company introduction', type: 'textarea', rows: 5, full: true, hint: 'Separate paragraphs with a blank line.' }
     ] },
     { title: 'Mission, vision & values', fields: [
@@ -952,6 +960,7 @@
     ] },
     { title: 'Company registration', desc: 'The CAC certificate is displayed exactly as uploaded — never cropped or altered.', fields: [
       { name: 'cac_number', label: 'CAC registration (RC) number' },
+      { name: 'cac_registration_type', label: 'CAC registration type', maxlength: 100, placeholder: 'As written on your certificate', hint: 'For example: Private company limited by shares.' },
       { name: 'cac_document_url', label: 'Certificate of Incorporation', type: 'document', folder: 'documents', full: true, hint: 'Upload the original scan as an image or PDF.' }
     ] },
     { title: 'Contact details', fields: [
@@ -965,9 +974,13 @@
       { name: 'youtube_url', label: 'YouTube', type: 'url', placeholder: 'https://youtube.com/@…' }
     ] },
     { title: 'Brand', fields: [
-      { name: 'logo_url', label: 'Company logo', type: 'image', folder: 'company', full: true }
+      { name: 'logo_url', label: 'Company logo', type: 'image', folder: 'company', full: true },
+      { name: 'brand_primary_color', label: 'Main brand colour', type: 'color', hint: 'Used by the built-in ID card design and as the starting colour of announcements.' },
+      { name: 'brand_secondary_color', label: 'Second brand colour', type: 'color' }
     ] }
   ];
+  // Fields added by later database updates stay hidden until the update has been run
+  const COMPANY_ADDED = ['core_values', 'tagline', 'cac_registration_type', 'brand_primary_color', 'brand_secondary_color'];
   const companyFields = COMPANY_SECTIONS.flatMap(s => s.fields);
 
   async function loadCompany() {
@@ -977,9 +990,10 @@
       const { company } = await api('/api/company');
       state.company = company || {};
       const hasValues = Object.prototype.hasOwnProperty.call(state.company, 'core_values');
+      const usable = (f) => !COMPANY_ADDED.includes(f.name) || Object.prototype.hasOwnProperty.call(state.company, f.name);
       wrap.innerHTML = `<form class="settings" id="companyForm" novalidate>${COMPANY_SECTIONS.map(sec => `
         <section class="settings-card"><header class="settings-card__head"><h2>${esc(sec.title)}</h2>${sec.desc ? `<p>${esc(sec.desc)}</p>` : ''}</header>
-        <div class="settings-card__body">${sec.fields.filter(f => f.name !== 'core_values' || hasValues).map(f => fieldHtml(f, state.company[f.name] || '', 'cf')).join('')}</div></section>`).join('')}
+        <div class="settings-card__body">${sec.fields.filter(usable).map(f => fieldHtml(f, state.company[f.name] || '', 'cf')).join('')}</div></section>`).join('')}
         <div class="settings-actions"><a class="btn btn--ghost" href="/#about" target="_blank" rel="noopener">${icon('external')}View on website</a><button class="btn btn--primary" type="submit" id="companySave">Save all changes</button></div>
       </form>`;
       if (!hasValues) {
@@ -1424,18 +1438,20 @@
   // Administrator accounts (admins only — enforced server-side too)
   // =========================================================
   let accounts = [];
+  let myAccount = '';
   async function loadAccounts() {
     const tbody = $('#accountsTable tbody');
     tbody.innerHTML = skeletonRows(4, 2);
     try {
       const data = await api('/api/admin/users');
       accounts = data.users || [];
+      myAccount = data.currentUserId;
       tbody.innerHTML = accounts.map(u => {
         const env = u.source === 'environment';
         const self = u.id === data.currentUserId;
         return `<tr>
           <td class="cell-main"><div class="row-title"><span class="avatar">${esc(u.username.slice(0, 1))}</span><div><strong>${esc(u.username)}${self ? ' <span class="pill pill--blue">You</span>' : ''}</strong><small>${env ? 'Main account (set in server environment variables)' : 'Dashboard account'}</small></div></div></td>
-          <td data-label="Role"><span class="pill ${u.role === 'admin' ? 'pill--green' : 'pill--grey'}">${u.role === 'admin' ? 'Administrator' : 'Editor'}</span></td>
+          <td data-label="Role"><span class="pill ${u.role === 'admin' ? 'pill--green' : 'pill--grey'}">${u.role === 'admin' ? 'Administrator' : 'Editor'}</span>${u.executive_authority && u.role === 'admin' ? ' <span class="pill pill--blue">Confirms executive IDs</span>' : ''}</td>
           <td data-label="Created">${env ? '—' : fmtDate(u.created_at)}</td>
           <td class="col-actions"><div class="row-actions">${env ? '' : `${btnIcon('edit', `Edit ${u.username}`, `data-edit="${esc(u.id)}"`)}${self ? '' : btnIcon('trash', `Delete ${u.username}`, `data-delete="${esc(u.id)}"`, 'icon-btn--danger')}`}</div></td></tr>`;
       }).join('') || '<tr><td colspan="4" class="table-empty">No accounts.</td></tr>';
@@ -1444,6 +1460,9 @@
   const pwHint = 'At least 10 characters, with letters and numbers.';
   const pwValidate = (v) => v && (v.length < 10 || !/[a-z]/i.test(v) || !/\d/.test(v)) ? pwHint : '';
   const roleField = { name: 'role', label: 'Role', type: 'select', options: [{ value: 'editor', label: 'Editor — website content only' }, { value: 'admin', label: 'Administrator — full access' }] };
+  // Only the main administrator decides who may confirm executive positions
+  const executiveField = (u) => (myAccount === 'root-admin' && 'executive_authority' in u
+    ? [{ name: 'executive_authority', label: 'May issue and confirm executive ID cards', type: 'switch', full: true, hint: 'Also allows changing the authorized signatory. Works only for administrators.' }] : []);
   $('#newAccountBtn').addEventListener('click', () => openForm({
     title: 'Add administrator account',
     fields: [
@@ -1462,9 +1481,9 @@
     if (!u) return;
     if (t.dataset.edit) openForm({
       title: `Edit ${u.username}`,
-      fields: [roleField, { name: 'password', label: 'New password (optional)', type: 'password', hint: `Leave blank to keep the current password. ${pwHint}`, validate: pwValidate }],
-      initial: { role: u.role },
-      onSubmit: async (v) => { const body = { role: v.role }; if (v.password) body.password = v.password; await api(`/api/admin/users/${u.id}`, { method: 'PUT', body: json(body) }); loadAccounts(); }
+      fields: [roleField, { name: 'password', label: 'New password (optional)', type: 'password', hint: `Leave blank to keep the current password. ${pwHint}`, validate: pwValidate }, ...executiveField(u)],
+      initial: { role: u.role, executive_authority: !!u.executive_authority },
+      onSubmit: async (v) => { const body = { role: v.role }; if (v.executive_authority !== undefined && v.executive_authority !== !!u.executive_authority) body.executive_authority = v.executive_authority; if (v.password) body.password = v.password; await api(`/api/admin/users/${u.id}`, { method: 'PUT', body: json(body) }); loadAccounts(); }
     });
     else deleteItem({ label: `the account “${u.username}”`, url: `/api/admin/users/${u.id}`, after: loadAccounts });
   });

@@ -11,6 +11,7 @@ const path = require('node:path');
 const bcrypt = require('bcryptjs');
 const QRCode = require('qrcode');
 const { startFakeResend } = require('./support/fake-resend');
+const { corporateSeed, STAFF, TITLES, DEPTS } = require('./support/corporate-seed');
 
 const PORT = 11101; const DB_PORT = 11102; const PORT2 = 11103; const DB2_PORT = 11104;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -47,7 +48,7 @@ function client() {
 }
 const cardForm = (fields = {}, photo = PNG) => {
   const fd = new FormData();
-  Object.entries({ full_name: 'Ada Example', job_title: 'Software Engineer', department: 'Engineering', issue_date: day(-10), expiry_date: day(300), ...fields }).forEach(([k, v]) => fd.append(k, v));
+  Object.entries({ full_name: 'Ada Example', category_id: STAFF, job_title_id: TITLES['Software Engineer'], department_id: DEPTS.Engineering, issue_date: day(-10), expiry_date: day(300), ...fields }).forEach(([k, v]) => fd.append(k, v));
   if (photo) fd.append('photo', new Blob([photo], { type: 'image/png' }), 'me.png');
   return fd;
 };
@@ -77,6 +78,7 @@ before(async () => {
   resend = await startFakeResend();
   const seed = path.join(os.tmpdir(), `identity-seed-${process.pid}.json`);
   fs.writeFileSync(seed, JSON.stringify({
+    ...corporateSeed(),
     company_settings: [{ id: 1, email: 'support@shereboytechltd.site', phone: '0701 000 0000' }],
     __relations: { verification_requests: { company_id_cards: 'card_id' }, verification_audit_logs: { company_id_cards: 'card_id', verification_requests: 'request_id' } }
   }));
@@ -108,7 +110,7 @@ test('an administrator registers a person: unique ID, private photo, hashed and 
   const r = await register();
   assert.equal(r.status, 201, JSON.stringify(r.data));
   const { card } = r.data;
-  assert.match(card.staff_id, /^STL-\d{4}-[2-9A-HJKMNP-Z]{6}$/);
+  assert.match(card.staff_id, /^SB-STF-\d{3}$/);
   assert.equal(card.effective_status, 'active');
   const row = (await rows('company_id_cards')).find(c => c.id === card.id);
   const token = await tokenOf(card.id);
@@ -122,11 +124,9 @@ test('an administrator registers a person: unique ID, private photo, hashed and 
 });
 
 test('registration is validated', async () => {
-  for (const [fields, photo, why] of [[{ full_name: '' }, PNG, 'name'], [{ job_title: '' }, PNG, 'title'], [{ department: '' }, PNG, 'department'], [{ issue_date: '2026-02-31' }, PNG, 'date'], [{ expiry_date: day(-20) }, PNG, 'expiry before issue'], [{ staff_id: 'a_b!' }, PNG, 'staff id'], [{}, null, 'photo'], [{}, Buffer.from('<html>not an image</html>'), 'fake image']]) {
+  for (const [fields, photo, why] of [[{ full_name: '' }, PNG, 'name'], [{ job_title_id: '' }, PNG, 'title'], [{ category_id: '' }, PNG, 'category'], [{ department_id: 'x' }, PNG, 'department'], [{ issue_date: '2026-02-31' }, PNG, 'date'], [{ expiry_date: day(-20) }, PNG, 'expiry before issue'], [{ staff_id: 'STL-CUSTOM-1' }, PNG, 'a number cannot be typed in'], [{}, null, 'photo'], [{}, Buffer.from('<html>not an image</html>'), 'fake image']]) {
     assert.equal((await register(fields, photo)).status, 400, why);
   }
-  assert.equal((await register({ staff_id: 'stl-custom-1' })).data.card.staff_id, 'STL-CUSTOM-1');
-  assert.equal((await register({ staff_id: 'STL-CUSTOM-1' })).status, 409, 'staff IDs are unique');
 });
 
 test('every QR code is unique, and holds only the address of the verification page', async () => {
@@ -164,7 +164,7 @@ test('nobody but an administrator reaches the admin API', async () => {
 
 // ---------- Public pages ----------
 test('scanning reveals nothing: a real, a revoked and an invented code give the same page', async () => {
-  const { card } = (await register({ full_name: 'Secret Person', job_title: 'Hidden Role' })).data;
+  const { card } = (await register({ full_name: 'Secret Person', job_title_id: TITLES['Hidden Role'] })).data;
   const token = await tokenOf(card.id);
   const open = async (t) => { const r = await fetch(`${BASE}/verify/${t}`); return { r, html: await r.text() }; };
   const { r, html } = await open(token);
@@ -254,7 +254,7 @@ test('the hidden field flags a request without losing it, and sends no email', a
 
 // ---------- Decisions, emails and results ----------
 test('approval: checked by a person, emailed, and shown only through the private link', async () => {
-  const { card } = (await register({ full_name: 'Bola Verified', job_title: 'Project Manager' })).data;
+  const { card } = (await register({ full_name: 'Bola Verified', job_title_id: TITLES['Project Manager'] })).data;
   const r = await ask({ token: await tokenOf(card.id) });
   const row = await requestRow(r.data.reference);
   const listed = (await admin.req('/api/identity-admin/requests?status=pending')).data.requests.find(x => x.id === row.id);
@@ -345,14 +345,14 @@ test('suspend, reactivate, edit, new QR code, and revocation is final', async ()
   assert.equal((await status({ status: 'suspended', reason: 'Lost card' })).data.card.effective_status, 'suspended');
   assert.equal((await status({ status: 'suspended', reason: 'Lost card' })).status, 409);
   assert.equal((await status({ status: 'active' })).data.card.effective_status, 'active');
-  assert.equal((await edit({ job_title: 'Team Lead' })).data.card.job_title, 'Team Lead');
+  assert.equal((await edit({ job_title_id: TITLES['Team Lead'] })).data.card.job_title, 'Team Lead');
   const old = await tokenOf(card.id);
   assert.equal((await admin.req(`/api/identity-admin/cards/${card.id}/reissue`, { method: 'POST', body: {} })).status, 200);
   assert.notEqual(await tokenOf(card.id), old);
   assert.equal((await requestRow((await ask({ token: old })).data.reference)).card_id, null, 'the old code no longer belongs to the card');
   assert.equal((await status({ status: 'revoked', reason: 'Left the company' })).status, 200);
   for (const s of ['active', 'suspended', 'revoked']) assert.equal((await status({ status: s, reason: 'Undo please' })).status, 409, `revoked to ${s}`);
-  assert.equal((await edit({ job_title: 'Back again' })).status, 409);
+  assert.equal((await edit({ job_title_id: TITLES['Project Manager'] })).status, 409);
   const log = (await admin.req(`/api/identity-admin/cards/${card.id}`)).data.log.map(l => l.action);
   for (const a of ['card_created', 'card_suspended', 'card_reactivated', 'card_updated', 'qr_reissued', 'card_revoked']) assert.ok(log.includes(a), a);
 });
