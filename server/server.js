@@ -36,6 +36,8 @@ const feedbackAssistRoutes = require('./routes/feedbackAssist');
 const feedbackComms = require('./feedbackComms');
 const identityRoutes = require('./routes/identity');
 const identityAdminRoutes = require('./routes/identityAdmin');
+const idCatalogueRoutes = require('./routes/idCatalogue');
+const announcementRoutes = require('./routes/announcements');
 const identityMail = require('./identityMail');
 const emailWebhookRoutes = require('./routes/emailWebhook');
 const emailMarketingRoutes = require('./routes/emailMarketing');
@@ -147,6 +149,8 @@ app.use('/api/feedback-admin', feedbackAdminRoutes);
 app.use('/api/feedback-admin', feedbackAssistRoutes);
 app.use('/api/identity', identityRoutes);
 app.use('/api/identity-admin', identityAdminRoutes);
+app.use('/api/identity-admin', idCatalogueRoutes);
+app.use('/api/announcements', announcementRoutes);
 app.use('/api/email', emailMarketingRoutes);
 
 // Unknown API routes return JSON 404s (never the HTML app shell)

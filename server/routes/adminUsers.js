@@ -8,8 +8,18 @@ const bcrypt = require('bcryptjs');
 const supabase = require('../database');
 const { requireAuth, requireRole, ROLES, forgetAccount, passwordFingerprint } = require('../auth');
 const { logActivity } = require('../activityLog');
+const { queryWithFallback } = require('../dbCompat');
 
 router.use(requireAuth, requireRole('admin'));
+
+/** An account that confirms executive ID cards is only managed by the main administrator, or its owner:
+ *  otherwise resetting its password would be a way to take over that authority. */
+async function executiveLocked(req, id) {
+  if (req.session.user.id === 'root-admin' || req.session.user.id === id) return false;
+  const { data } = await supabase.from('users').select('executive_authority').eq('id', id).maybeSingle();
+  return !!(data && data.executive_authority);
+}
+const LOCKED = { error: 'This account confirms executive ID cards, so only the main administrator can change it.' };
 
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,40}$/;
 
@@ -22,11 +32,11 @@ function validatePassword(pw) {
 
 // GET /api/admin/users
 router.get('/users', async (req, res) => {
-  const { data, error } = await supabase.from('users').select('id, username, role, created_at, updated_at').order('created_at');
+  const { data, error } = await queryWithFallback(full => supabase.from('users').select(`id, username, role, created_at, updated_at${full ? ', executive_authority' : ''}`).order('created_at'));
   if (error) return res.status(500).json({ error: 'Failed to load administrator accounts.' });
   const accounts = (data || []).map(u => ({ ...u, source: 'database' }));
   if (process.env.ADMIN_USERNAME) {
-    accounts.unshift({ id: 'root-admin', username: process.env.ADMIN_USERNAME, role: 'admin', source: 'environment' });
+    accounts.unshift({ id: 'root-admin', username: process.env.ADMIN_USERNAME, role: 'admin', executive_authority: true, source: 'environment' });
   }
   res.json({ users: accounts, currentUserId: req.session.user.id, roles: ROLES });
 });
@@ -53,8 +63,14 @@ router.post('/users', async (req, res) => {
 // PUT /api/admin/users/:id — change role and/or reset password
 router.put('/users/:id', async (req, res) => {
   if (req.params.id === 'root-admin') return res.status(400).json({ error: 'The main administrator account is managed through environment variables.' });
-  const { role, password } = req.body || {};
+  const { role, password, executive_authority: executive } = req.body || {};
   const payload = { updated_at: new Date().toISOString() };
+  // Who may assign and confirm executive ID cards. Nobody can give this to themselves.
+  if (executive !== undefined) {
+    if (req.session.user.id !== 'root-admin') return res.status(403).json({ error: 'Only the main administrator can change who confirms executive positions.' });
+    payload.executive_authority = executive === true;
+  }
+  if (await executiveLocked(req, req.params.id)) return res.status(403).json(LOCKED);
   if (role !== undefined) {
     if (!ROLES.includes(role)) return res.status(400).json({ error: 'Unknown role.' });
     if (req.params.id === req.session.user.id && role !== 'admin') return res.status(400).json({ error: 'You cannot remove your own administrator role.' });
@@ -70,7 +86,7 @@ router.put('/users/:id', async (req, res) => {
   forgetAccount(req.params.id);
   // Resetting your own password keeps this session; every other session for the account ends
   if (payload.password_hash && req.params.id === req.session.user.id) req.session.user.pw = passwordFingerprint(payload.password_hash);
-  logActivity(req.session.user, 'admin_updated', `Updated account "${data.username}"${payload.role ? ` (role: ${payload.role})` : ''}${password ? ' — password reset' : ''}`);
+  logActivity(req.session.user, 'admin_updated', `Updated account "${data.username}"${payload.role ? ` (role: ${payload.role})` : ''}${executive !== undefined ? `, executive ID cards: ${executive === true ? 'may confirm' : 'may not confirm'}` : ''}${password ? ' — password reset' : ''}`);
   res.json({ user: data });
 });
 
@@ -78,6 +94,7 @@ router.put('/users/:id', async (req, res) => {
 router.delete('/users/:id', async (req, res) => {
   if (req.params.id === 'root-admin') return res.status(400).json({ error: 'The main administrator account cannot be deleted here.' });
   if (req.params.id === req.session.user.id) return res.status(400).json({ error: 'You cannot delete the account you are signed in with.' });
+  if (await executiveLocked(req, req.params.id)) return res.status(403).json(LOCKED);
   const { data } = await supabase.from('users').select('username').eq('id', req.params.id).single();
   if (!data) return res.status(404).json({ error: 'Account not found.' });
   const { error } = await supabase.from('users').delete().eq('id', req.params.id);

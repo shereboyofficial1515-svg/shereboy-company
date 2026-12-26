@@ -1,0 +1,64 @@
+/* Special-occasion announcements (public/js/announcements.js). Colours come from the dashboard. */
+.ann { position: relative; background: var(--ann-bg); color: var(--ann-text); font-size: .95rem; line-height: 1.45; overflow: hidden; }
+.ann__inner { position: relative; display: flex; align-items: center; gap: 14px; }
+.ann__view { flex: 1; min-width: 0; overflow: hidden; }
+.ann__text { display: inline-block; overflow-wrap: anywhere; }
+.ann__text strong { font-weight: 700; margin-right: .35em; }
+.ann__img { flex-shrink: 0; object-fit: cover; border-radius: 8px; }
+.ann__link { flex-shrink: 0; color: inherit; font-weight: 600; padding: 6px 12px; border: 1px solid var(--ann-accent); border-radius: 8px; text-decoration: none; white-space: nowrap; }
+.ann__link:hover { text-decoration: underline; }
+.ann__tools { display: flex; flex-shrink: 0; gap: 2px; }
+.ann__btn { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; opacity: .8; }
+.ann__btn:hover { opacity: 1; background: rgb(127 127 127 / .22); }
+.ann__btn svg { width: 16px; height: 16px; }
+.ann :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Positions */
+.ann--top_bar { position: absolute; inset: 0 0 auto; z-index: 61; border-bottom: 2px solid var(--ann-accent); }
+.ann--top_bar .ann__inner { min-height: 44px; padding: 6px clamp(12px, 3vw, 28px); }
+.ann--top_bar .ann__view { text-align: center; }
+.ann--top_bar .ann__img { height: 32px; width: auto; max-width: 90px; }
+.has-ann-bar body { padding-top: var(--ann-h); }
+.has-ann-bar .nav { top: var(--ann-gap); }
+.ann--strip .ann__inner { width: min(1200px, 100% - 40px); margin-inline: auto; min-height: 76px; padding: 14px 0; font-size: 1.05rem; }
+.ann--strip { border-block: 2px solid var(--ann-accent); }
+.ann--strip .ann__img { height: 64px; width: auto; max-width: 150px; }
+.ann--hero { margin-bottom: 26px; border-radius: 16px; border: 1px solid var(--ann-accent); max-width: 620px; }
+.ann--hero .ann__inner { padding: 14px 16px; }
+.ann--hero .ann__img { width: 76px; height: 60px; }
+.ann--floating { position: fixed; z-index: 65; left: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); width: min(360px, calc(100vw - 36px)); border-radius: 16px; border: 1px solid var(--ann-accent); box-shadow: 0 18px 44px -18px rgb(0 0 0 / .6); }
+.ann--floating .ann__inner { flex-wrap: wrap; padding: 14px 16px; }
+.ann--floating .ann__view { flex-basis: calc(100% - 90px); }
+.ann--floating .ann__img { width: 100%; height: auto; max-height: 130px; }
+.ann--floating .ann__tools { order: 2; margin-left: auto; }
+.ann--floating .ann__link { order: 3; }
+.ann--floating:not(.ann--scroll) .ann__text strong { display: block; }
+
+/* Movement */
+.ann__track { display: flex; width: max-content; animation: ann-scroll var(--ann-time, 20s) linear infinite; }
+.ann__track > .ann__text { flex-shrink: 0; min-width: var(--ann-step, auto); white-space: nowrap; padding-right: 48px; box-sizing: content-box; text-align: left; }
+@keyframes ann-scroll { to { transform: translateX(-25%); } }
+.ann--slide .ann__text { animation: ann-slide 12s cubic-bezier(.22, 1, .36, 1) infinite; }
+@keyframes ann-slide { 0% { transform: translateX(60px); opacity: 0; } 9%, 92% { transform: none; opacity: 1; } 100% { transform: translateX(-60px); opacity: 0; } }
+.ann--fade .ann__text { animation: ann-fade 9s ease-in-out infinite; }
+@keyframes ann-fade { 0%, 100% { opacity: 0; } 14%, 86% { opacity: 1; } }
+.ann--float .ann__text { animation: ann-float 5s ease-in-out infinite; padding-block: 4px; }
+@keyframes ann-float { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(3px); } }
+.ann__festive { position: absolute; inset: 0; pointer-events: none; }
+.ann__festive i { position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--ann-accent); opacity: .15; animation: ann-twinkle 4s ease-in-out infinite; }
+.ann__festive i:nth-child(3n) { width: 9px; height: 9px; background: var(--ann-text); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); border-radius: 0; }
+@keyframes ann-twinkle { 0%, 100% { transform: translateY(-3px) scale(.7); opacity: .1; } 50% { transform: translateY(3px) scale(1); opacity: .6; } }
+.ann:is(:hover, :focus-within) :is(.ann__track, .ann__text, .ann__festive i), .ann.is-paused :is(.ann__track, .ann__text, .ann__festive i) { animation-play-state: paused; }
+.ann.is-paused:is(.ann--fade, .ann--slide) .ann__text { animation: none; }
+
+@media (max-width: 640px) {
+  .ann--top_bar { font-size: .88rem; }
+  .ann--strip .ann__inner { flex-wrap: wrap; font-size: .98rem; }
+  .ann--strip .ann__view { flex-basis: calc(100% - 90px); }
+  .ann--strip:not(.ann--scroll) .ann__img { max-width: 100%; }
+  .ann--hero .ann__inner { flex-wrap: wrap; }
+  .ann--hero .ann__view { flex-basis: 60%; }
+  .ann--floating { left: 12px; width: calc(100vw - 24px); bottom: calc(82px + env(safe-area-inset-bottom)); } /* clear of the assistant button */
+}
+@media (prefers-reduced-motion: reduce) { .ann, .ann * { animation: none !important; } }
+@media print { .ann { display: none; } .has-ann-bar body { padding-top: 0; } }

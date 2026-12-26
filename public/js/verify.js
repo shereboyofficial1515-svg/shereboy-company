@@ -169,7 +169,7 @@
       try {
         const r = await call('/api/identity/result', { token: lastPart });
         box.innerHTML = r.status === 'verified'
-          ? card('ok', 'check', 'IDENTITY VERIFIED', [['Name', r.name], ['Position', r.position], ['Staff identification number', r.staffId], ['Verification date', day(r.date)], ['Request reference', r.reference]], 'This person has been matched against the company identity records of SHEREBOY TECH LTD.')
+          ? card('ok', 'check', 'IDENTITY VERIFIED', [['Name', r.name], ['Position', r.position], ['Company ID number', r.staffId], ['Verification date', day(r.date)], ['Request reference', r.reference]], 'This person has been matched against the company identity records of SHEREBOY TECH LTD.')
           : card('no', 'close', 'IDENTITY NOT VERIFIED', [['Request reference', r.reference], ['Verification date', day(r.date)]], r.explanation, '<a class="btn btn--ghost" href="/contact">Contact us</a>');
       } catch (err) {
         const gone = err.status === 404;

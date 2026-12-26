@@ -11,6 +11,9 @@ const apiLimiter = rateLimit({
   max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  // A page of ID cards shows many private photographs. They are only sent to signed-in
+  // administrators, so they do not use up the allowance.
+  skip: (req) => req.method === 'GET' && !!req.session?.user && /^\/identity-admin\/(cards\/[\w-]+\/photo|template-artwork\/[\w-]+\/(front|back))$/.test(req.path),
   message: { error: 'Too many requests. Please slow down.' }
 });
 
