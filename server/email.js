@@ -128,6 +128,18 @@ function notifyNewFeedback({ reference, product, rating, category, subject }) {
     });
 }
 
+function notifyNewVerificationRequest({ reference, reason }) {
+    return sendEmail({
+        subject: `New identity verification request: ${reference}`,
+        html: `
+      <h2>New identity verification request</h2>
+      <p><strong>Reference:</strong> ${escapeHtml(reference)}</p>
+      <p><strong>Reason:</strong> ${escapeHtml(reason)}</p>
+      <p>Review it in the admin dashboard under Verification Requests.</p>
+    `
+    });
+}
+
 function escapeHtml(str) {
     return String(str ?? '')
         .replace(/&/g, '&amp;')
@@ -136,4 +148,4 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
-module.exports = { sendEmail, notifyNewFeedback, notifyNewReview, notifyFailedLoginAlert, notifyNewBlogPost, notifyNewProject, notifyNewContactMessage };
+module.exports = { sendEmail, notifyNewFeedback, notifyNewVerificationRequest, notifyNewReview, notifyFailedLoginAlert, notifyNewBlogPost, notifyNewProject, notifyNewContactMessage };

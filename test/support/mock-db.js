@@ -42,15 +42,28 @@ const FEEDBACK_SCHEMA = {
   feedback_ai_settings: ['id', 'auto_reply_enabled', 'require_approval', 'status_emails_enabled', 'updated_by', 'created_at', 'updated_at'],
   feedback_ai_log: ['id', 'feedback_id', 'action', 'actor', 'outcome', 'detail', 'created_at', 'updated_at']
 };
-if (MIGRATED) Object.assign(SCHEMA, EMAIL_SCHEMA, FEEDBACK_SCHEMA);
+const IDENTITY_SCHEMA = {
+  company_id_cards: ['id', 'staff_id', 'full_name', 'job_title', 'department', 'issue_date', 'expiry_date', 'status', 'status_reason', 'status_changed_at', 'photo_path', 'photo_mime', 'token_hash', 'token_encrypted', 'token_issued_at', 'created_by', 'updated_by', 'created_at', 'updated_at'],
+  verification_requests: ['id', 'reference', 'card_id', 'lookup_method', 'submitted_staff_id', 'requester_name', 'requester_email', 'requester_organization', 'relationship', 'reason', 'reason_other', 'purpose', 'consent_at', 'status', 'suspected_spam', 'submitter_hash', 'duplicate_hash', 'confirmation_status', 'confirmation_attempts', 'confirmation_error', 'reviewed_by', 'completed_at', 'created_at', 'updated_at'],
+  verification_results: ['id', 'request_id', 'outcome', 'rejection_reason', 'verified_name', 'verified_position', 'verified_staff_id', 'decided_by', 'decided_at', 'token_hash', 'token_expires_at', 'email_status', 'email_attempts', 'email_error', 'email_sent_at', 'created_at', 'updated_at'],
+  verification_notes: ['id', 'request_id', 'note', 'admin_username', 'created_at'],
+  verification_audit_logs: ['id', 'card_id', 'request_id', 'action', 'actor', 'details', 'created_at']
+};
+if (MIGRATED) Object.assign(SCHEMA, EMAIL_SCHEMA, FEEDBACK_SCHEMA, IDENTITY_SCHEMA);
 if (process.argv.includes('--before-comms')) {
   ['feedback_emails', 'feedback_ai_settings', 'feedback_ai_log'].forEach(t => delete SCHEMA[t]);
   SCHEMA.feedback = SCHEMA.feedback.slice(0, SCHEMA.feedback.indexOf('confirmation_status'));
 }
-const UNIQUE = { products: ['slug'], feedback: ['reference'], feedback_external: ['product_id', 'source', 'external_id'], testimonials: ['feedback_id'], email_subscribers: ['email'], email_suppressions: ['email'], email_events: ['event_key'], email_campaign_recipients: ['campaign_id', 'email'], email_settings: ['id'] };
+const UNIQUE = { company_id_cards: ['staff_id'], verification_requests: ['reference'], verification_results: ['request_id'], products: ['slug'], feedback: ['reference'], feedback_external: ['product_id', 'source', 'external_id'], testimonials: ['feedback_id'], email_subscribers: ['email'], email_suppressions: ['email'], email_events: ['event_key'], email_campaign_recipients: ['campaign_id', 'email'], email_settings: ['id'] };
 const uniqueClash = (t, keys, row) => db[t].find(r => keys.every(c => r[c] === row[c] && row[c] !== undefined && row[c] !== null));
-const clash = (t, row) => (UNIQUE[t] && uniqueClash(t, UNIQUE[t], row)) || (t === 'feedback' && uniqueClash(t, UNIQUE.feedback_external, row));
+const clash = (t, row) => (UNIQUE[t] && uniqueClash(t, UNIQUE[t], row)) || (t === 'feedback' && uniqueClash(t, UNIQUE.feedback_external, row))
+  || (t === 'company_id_cards' && uniqueClash(t, ['token_hash'], row))
+  // the partial unique index: one open request per person asking and card
+  || (t === 'verification_requests' && db[t].find(r => r.duplicate_hash === row.duplicate_hash && ['pending', 'under_review'].includes(r.status)));
 const DEFAULTS = {
+  company_id_cards: { status: 'active' },
+  verification_requests: { status: 'pending', suspected_spam: false, confirmation_status: 'pending', confirmation_attempts: 0 },
+  verification_results: { email_status: 'pending', email_attempts: 0 },
   products: { is_active: true, display_order: 0 },
   feedback: { status: 'new', is_read: false, suspected_spam: false, allow_publish: false, source: 'website', confirmation_status: 'not_required', confirmation_attempts: 0, ai_follow_up_questions: [], needs_attention: false, ai_status: 'pending', ai_handled: false, awaiting_customer: false },
   feedback_emails: { direction: 'outbound', ai_generated: false, attempts: 0 },
@@ -308,6 +321,12 @@ function handleStorage(req, res, path, buf) {
     const { prefixes } = JSON.parse(buf.toString() || '{}');
     (prefixes || []).forEach(p => files.delete(`${m[1]}/${p}`));
     return send(res, 200, (prefixes || []).map(name => ({ name })));
+  }
+  // Authenticated download (the server reading a private file)
+  if ((m = path.match(/^\/storage\/v1\/object\/([^/]+)\/(.+)$/)) && req.method === 'GET') {
+    const f = files.get(`${m[1]}/${decodeURIComponent(m[2])}`);
+    if (!f) return send(res, 400, { statusCode: '404', error: 'not_found', message: 'Object not found' });
+    res.writeHead(200, { 'Content-Type': f.type }); return res.end(f.buf);
   }
   if ((m = path.match(/^\/storage\/v1\/object\/([^/]+)\/(.+)$/)) && (req.method === 'POST' || req.method === 'PUT')) {
     const [, bucket, p] = m;

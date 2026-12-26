@@ -39,6 +39,7 @@
   <script src="/js/boot.js"></script>
   <link rel="stylesheet" href="/css/style.css">
   <script src="/js/app.js" defer></script>
+  <!-- page:verify,verifyresult --><script src="/js/verify.js" defer></script><!-- /page -->
   <!-- seo:head -->
 </head>
 
@@ -116,6 +117,7 @@
         <a href="/#insights" data-nav="insights" id="navInsights">Insights</a>
         <a href="/affiliate-products" data-nav-page="affiliate">Affiliate Product</a>
         <a href="/feedback" data-nav="feedback">Feedback</a>
+        <a href="/verify" data-nav="verify">Verify Identity</a>
         <a href="/contact" data-nav="contact">Contact</a>
       </nav>
       <button type="button" class="icon-btn theme-toggle" data-theme-toggle aria-label="Switch theme"><svg class="icon theme-toggle__sun" aria-hidden="true"><use href="#i-sun"/></svg><svg class="icon theme-toggle__moon" aria-hidden="true"><use href="#i-moon"/></svg></button>
@@ -142,7 +144,8 @@
         <a href="/#insights" id="drawerInsights"><span>05</span>Insights</a>
         <a href="/affiliate-products" data-nav-page="affiliate"><span>06</span>Affiliate Product</a>
         <a href="/feedback"><span>07</span>Feedback</a>
-        <a href="/contact"><span>08</span>Contact</a>
+        <a href="/verify"><span>08</span>Verify Identity</a>
+        <a href="/contact"><span>09</span>Contact</a>
       </nav>
       <div class="drawer__foot">
         <a href="/contact" class="btn btn--primary btn--block" data-start-project>Start a Project <svg class="icon"><use href="#i-arrow"/></svg></a>
@@ -605,6 +608,27 @@ app.<span class="f">get</span>(<span class="s">'/api/orders'</span>, <span class
     </section>
     <!-- /page -->
 
+    <!-- ============ VERIFY IDENTITY ============ -->
+    <!-- page:home -->
+    <section class="section verify-home" id="verify-identity" aria-labelledby="verifyHomeTitle">
+      <div class="container">
+        <div class="verify-home__inner">
+          <div>
+            <p class="eyebrow">Verify Identity</p>
+            <h2 class="section-title" id="verifyHomeTitle">Is this person from our team?</h2>
+            <p class="section-lede">If someone presents a SHEREBOY TECH LTD ID card, you can ask us to confirm it. Our team checks every request and emails you the result.</p>
+            <a href="/verify" class="btn btn--primary btn--lg">Verify Identity <svg class="icon"><use href="#i-arrow"/></svg></a>
+          </div>
+          <ul class="verify-home__ways">
+            <li><svg class="icon" aria-hidden="true"><use href="#i-mobile"/></svg><div><strong>Scan the QR code</strong><span>Point your phone camera at the code on the ID card and open the link.</span></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg><div><strong>Or enter the ID number</strong><span>Open the verification page and type the identification number on the card.</span></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg><div><strong>Private by design</strong><span>Details are shared only with the requester, after our team approves.</span></div></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <!-- /page -->
+
     <!-- ============ 9. FAQ ============ -->
     <!-- page:home,services,contact -->
     <section class="section section--faq" aria-labelledby="faqTitle">
@@ -808,6 +832,7 @@ app.<span class="f">get</span>(<span class="s">'/api/orders'</span>, <span class
         <a href="/affiliate-products">Affiliate Products</a>
         <a href="/about#registration">Company Registration</a>
         <a href="/feedback">Share Feedback</a>
+        <a href="/verify">Verify Identity</a>
       </nav>
       <nav class="footer__col" aria-label="Services">
         <h3>Services</h3>
