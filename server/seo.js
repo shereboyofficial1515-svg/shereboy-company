@@ -13,6 +13,7 @@ const supabase = require('./database');
 const blogFeed = require('./blogFeed');
 const affiliateFeed = require('./affiliateFeed');
 const errorLog = require('./errorLog');
+const { REASONS, TOKEN_RE } = require('./identityShared');
 
 const INDEX_PATH = path.join(__dirname, '..', 'public', 'index.html');
 const SITE = () => (process.env.SITE_URL || 'https://shereboytechltd.site').split(',')[0].trim().replace(/\/+$/, '');
@@ -74,6 +75,12 @@ const PAGES = {
     crumb: 'Feedback',
     title: `Share Your Feedback | ${COMPANY}`,
     description: `Tell ${COMPANY} what you think of JOB RUSH, ACHIEVER, SHEREBLOGNEWS and our other products. Report a problem, request a feature or leave a review.`
+  },
+  verify: {
+    path: '/verify',
+    crumb: 'Verify Identity',
+    title: `Verify Identity | ${COMPANY}`,
+    description: `Confirm that someone represents ${COMPANY}. Scan the QR code on their company ID card or enter the identification number, and our team will review your request.`
   },
   affiliate: {
     path: '/affiliate-products',
@@ -395,6 +402,89 @@ async function feedbackPage(req, res) {
   }));
 }
 
+// ---------- Identity verification ----------
+// Scanning a card and typing a number both lead to the same request form. The page never
+// says whether a card exists or is valid: only an administrator's decision does.
+const VERIFY_REASONS = Object.entries(REASONS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+const verifyForm = (scanned) => `<section class="section verify-page" aria-labelledby="verifyTitle">
+      <div class="container feedback-page__inner">
+        <div class="feedback-page__intro">
+          <p class="eyebrow">Identity Verification</p>
+          <h1 class="section-title" id="verifyTitle">Verify a company identity.</h1>
+          <p class="section-lede">Complete this form to ask our verification team to confirm that someone represents SHEREBOY TECH LTD.</p>
+          <ol class="verify-steps">
+            <li><strong>Send your request</strong><span>Tell us who you are and why you need the verification.</span></li>
+            <li><strong>Our team reviews it</strong><span>We check the identification against our company records.</span></li>
+            <li><strong>Get the result by email</strong><span>You receive a private link to the verification result.</span></li>
+          </ol>
+        </div>
+        <form class="fb-form" id="verifyForm" novalidate>
+          ${scanned
+    ? `<div class="verify-scanned" role="status">${icon('badge')}<div><strong>ID card scanned</strong><span>Complete the form to request verification of this card.</span></div></div><p class="fb-error" id="vfStaffIdError" aria-live="polite"></p>`
+    : `<div class="fb-field" id="vfStaffIdField"><label for="vfStaffId">Identification number <span aria-hidden="true">*</span></label><input id="vfStaffId" name="staff_id" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="vfStaffIdHint" required><p class="fb-hint" id="vfStaffIdHint">It is printed on the ID card. You can also scan the card\'s QR code with your phone camera.</p><p class="fb-error" id="vfStaffIdError" aria-live="polite"></p></div>`}
+          <div class="fb-row">
+            <div class="fb-field" id="vfNameField"><label for="vfName">Your full name <span aria-hidden="true">*</span></label><input id="vfName" name="name" maxlength="100" autocomplete="name" required><p class="fb-error" id="vfNameError" aria-live="polite"></p></div>
+            <div class="fb-field" id="vfEmailField"><label for="vfEmail">Email address <span aria-hidden="true">*</span></label><input id="vfEmail" name="email" type="email" maxlength="254" autocomplete="email" inputmode="email" aria-describedby="vfEmailHint" required><p class="fb-hint" id="vfEmailHint">We send the result here.</p><p class="fb-error" id="vfEmailError" aria-live="polite"></p></div>
+          </div>
+          <div class="fb-row">
+            <div class="fb-field" id="vfOrganizationField"><label for="vfOrganization">Organization or company (optional)</label><input id="vfOrganization" name="organization" maxlength="150" autocomplete="organization"><p class="fb-error" id="vfOrganizationError" aria-live="polite"></p></div>
+            <div class="fb-field" id="vfRelationshipField"><label for="vfRelationship">Relationship with this person <span aria-hidden="true">*</span></label><input id="vfRelationship" name="relationship" maxlength="150" placeholder="e.g. Client, employer, visitor" required><p class="fb-error" id="vfRelationshipError" aria-live="polite"></p></div>
+          </div>
+          <div class="fb-field" id="vfReasonField"><label for="vfReason">Reason for verification <span aria-hidden="true">*</span></label><select id="vfReason" name="reason" required><option value="">Choose a reason</option>${VERIFY_REASONS}</select><p class="fb-error" id="vfReasonError" aria-live="polite"></p></div>
+          <div class="fb-field" id="vfReasonOtherField" hidden><label for="vfReasonOther">Please explain <span aria-hidden="true">*</span></label><input id="vfReasonOther" name="reason_other" maxlength="300"><p class="fb-error" id="vfReasonOtherError" aria-live="polite"></p></div>
+          <div class="fb-field" id="vfPurposeField"><label for="vfPurpose">Purpose of verification <span aria-hidden="true">*</span></label><textarea id="vfPurpose" name="purpose" rows="4" maxlength="1500" aria-describedby="vfPurposeHint" required></textarea><p class="fb-hint" id="vfPurposeHint">Briefly explain how you will use the result.</p><p class="fb-error" id="vfPurposeError" aria-live="polite"></p></div>
+          <div class="fb-field"><label class="fb-check"><input type="checkbox" id="vfConsent" name="consent" required> <span>I agree that SHEREBOY TECH LTD may use the information I submit to process this verification request and contact me about it. <span aria-hidden="true">*</span></span></label><p class="fb-error" id="vfConsentError" aria-live="polite"></p></div>
+          <input type="text" name="website" class="newsletter-form__trap" tabindex="-1" autocomplete="one-time-code" aria-hidden="true" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
+          <p class="fb-status" id="verifyStatus" role="alert" hidden></p>
+          <button type="submit" class="btn btn--primary btn--lg" id="verifySubmit">Submit Verification Request</button>
+          <noscript><p class="fb-status fb-status--error">This form needs JavaScript. Please turn it on, or contact us directly.</p></noscript>
+        </form>
+        <div class="fb-done" id="verifyDone" hidden tabindex="-1">
+          <span class="verify-badge">${icon('check')}</span>
+          <h2 class="section-title">Request received</h2>
+          <p class="section-lede" id="verifyDoneText"></p>
+          <p class="verify-ref" id="verifyRefWrap">Your reference number<strong id="verifyReference"></strong></p>
+          <p class="fb-hint">If you do not see our email within a few minutes, please check your spam folder.</p>
+          <a class="btn btn--ghost" href="/">Back to the website</a>
+        </div>
+      </div>
+    </section>`;
+
+const noReferrer = (res) => res.set('Referrer-Policy', 'no-referrer').set('Cache-Control', 'no-store');
+
+async function verifyPage(req, res) {
+  const token = req.params.token;
+  // Not the shape of a QR code address: offer the form for typing the number instead
+  if (token !== undefined && !TOKEN_RE.test(token)) return res.redirect(302, '/verify');
+  const def = PAGES.verify;
+  const { company, services } = await siteData();
+  const trail = [{ name: 'Home', path: '/' }, { name: def.crumb, path: def.path }];
+  const html = renderShell('verify', {
+    title: def.title, description: def.description, url: `${SITE()}${def.path}`,
+    ld: [organizationLd(company), websiteLd(), breadcrumbLd(trail)], company, services,
+    top: `${breadcrumbsHtml(trail)}${verifyForm(!!token)}`, robots: token ? 'noindex, nofollow' : ''
+  });
+  if (!token) return send(res, html);
+  return noReferrer(res).type('html').send(html);
+}
+
+// The private result page. The outcome is loaded by verify.js, which sends the token in a
+// request body, so nothing about anyone is in this HTML or in access logs of the API.
+async function verifyResultPage(req, res) {
+  const { company, services } = await siteData();
+  const html = renderShell('verifyresult', {
+    title: `Verification Result | ${COMPANY}`, description: 'Private identity verification result.', url: `${SITE()}/verify`,
+    company, services, robots: 'noindex, nofollow',
+    top: `<section class="section verify-page verify-page--result" aria-labelledby="resultTitle">
+      <div class="container verify-result" id="verifyResult" aria-live="polite" aria-busy="true">
+        <h1 class="sr-only" id="resultTitle">Identity verification result</h1>
+        <div class="verify-card verify-card--loading"><span class="spinner" aria-hidden="true"></span><p>Loading your verification result…</p></div>
+      </div>
+    </section>`
+  });
+  noReferrer(res).type('html').send(html);
+}
+
 // Confirm and unsubscribe pages. The action happens on a button press in the page,
 // never on opening the link, because email security scanners open links by themselves.
 function newsletterPage(kind) {
@@ -499,6 +589,7 @@ async function sitemapEntries() {
     { loc: `${base}/contact`, lastmod: newest(companyDay) },
     { loc: `${base}/affiliate-products`, lastmod: null },
     { loc: `${base}/feedback`, lastmod: null },
+    { loc: `${base}/verify`, lastmod: null },
     ...projectRows.map(p => ({ loc: `${base}/projects/${p.id}`, lastmod: newest(p.updated_at) }))
   ];
 }
@@ -533,5 +624,5 @@ async function status() {
 }
 
 module.exports = {
-  staticPage, notFound, projectPage, newsletterPage, feedbackPage, sitemap, robots, status, refreshSiteData, PAGES
+  staticPage, notFound, projectPage, newsletterPage, feedbackPage, verifyPage, verifyResultPage, sitemap, robots, status, refreshSiteData, PAGES
 };

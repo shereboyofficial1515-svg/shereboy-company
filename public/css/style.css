@@ -1114,3 +1114,72 @@ html:not(.reduced-motion) body, html:not(.reduced-motion) .nav, html:not(.reduce
 /* The file picker has a built-in minimum width that would widen the form on small phones */
 .fb-form > *, .fb-row > * { min-width: 0; }
 .fb-field input[type="file"] { width: 100%; max-width: 100%; }
+
+/* ---------- Identity verification (/verify, its result page and the homepage section) ---------- */
+:root { --sky: #0ea5e9; --sky-text: #38bdf8; }
+[data-theme="light"] { --sky-text: #0369a1; }
+.verify-page { padding-top: clamp(28px, 5vw, 56px); }
+.verify-page--result { padding-top: calc(var(--nav-h) + clamp(28px, 5vw, 56px)); } /* no breadcrumb above it to clear the fixed header */
+.verify-page .section-lede { margin-top: 14px; }
+.verify-steps { counter-reset: step; display: grid; gap: 18px; margin-top: 30px; }
+.verify-steps li { counter-increment: step; display: grid; grid-template-columns: 34px 1fr; column-gap: 14px; }
+.verify-steps li::before { content: counter(step); grid-row: span 2; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--sky); color: var(--sky-text); font-weight: 600; font-size: .9rem; }
+.verify-steps strong { font-weight: 600; }
+.verify-steps span { color: var(--muted); font-size: .92rem; }
+.verify-scanned { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--sky); background: rgb(14 165 233 / .08); }
+.verify-scanned > .icon { width: 28px; height: 28px; color: var(--sky-text); }
+.verify-scanned strong, .verify-scanned span { display: block; }
+.verify-scanned span { color: var(--muted); font-size: .88rem; }
+.verify-badge { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--sky); color: #06131f; }
+.verify-badge .icon { width: 28px; height: 28px; }
+.fb-done .btn { justify-self: start; }
+.verify-ref { display: grid; gap: 4px; color: var(--muted); font-size: .88rem; padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--line-2); }
+.verify-ref strong { font-family: var(--font-mono); font-size: 1.15rem; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
+.verify-page .btn .spinner, .verify-card--loading .spinner { flex-shrink: 0; }
+
+.verify-result { max-width: 640px; min-height: 52vh; display: grid; align-items: center; }
+.verify-card { display: grid; gap: 22px; justify-items: center; text-align: center; padding: 0 clamp(18px, 5vw, 36px) clamp(24px, 5vw, 36px); border-radius: 24px; border: 1px solid var(--line-2); background: var(--bg-2); overflow: hidden; }
+.verify-card--loading { padding-top: 48px; color: var(--muted); }
+.verify-card__brand { justify-self: stretch; margin-inline: calc(-1 * clamp(18px, 5vw, 36px)); padding: 18px 20px; display: flex; align-items: center; justify-content: center; gap: 12px; background: #05080d; color: #fff; font-family: var(--font-display); font-weight: 600; border-bottom: 4px solid var(--line-2); }
+.verify-card__brand img { height: 28px; width: auto; }
+.verify-card--ok .verify-card__brand { border-color: var(--sky); }
+.verify-card--no .verify-card__brand { border-color: var(--red); }
+.verify-card__status { display: grid; justify-items: center; gap: 14px; }
+.verify-card__status p { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.25rem, 5vw, 1.7rem); line-height: 1.2; }
+.verify-card--ok .verify-card__status p { color: var(--sky-text); }
+.verify-card--no .verify-badge { background: var(--red); }
+.verify-card--no .verify-card__status p { color: var(--red); }
+.verify-card--none .verify-badge { background: var(--surface-2); color: var(--muted); }
+.verify-card__text { color: var(--text-2); max-width: 46ch; }
+.verify-card__facts { justify-self: stretch; margin: 0; text-align: left; border-top: 1px solid var(--line); }
+.verify-card__facts div { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.verify-card__facts dt { color: var(--muted); font-size: .86rem; }
+.verify-card__facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (min-width: 560px) { .verify-card__facts div { grid-template-columns: 1fr 1.2fr; align-items: baseline; gap: 16px; } }
+
+.verify-home__inner { display: grid; gap: 28px; padding: clamp(24px, 5vw, 48px); border-radius: 24px; border: 1px solid var(--line-2); background: var(--bg-2); }
+.verify-home .section-lede { margin-top: 14px; }
+.verify-home__ways { display: grid; gap: 18px; align-content: center; }
+.verify-home__ways li { display: grid; grid-template-columns: 28px 1fr; gap: 14px; }
+.verify-home__ways .icon { width: 26px; height: 26px; color: var(--sky-text); }
+.verify-home__ways strong { display: block; font-weight: 600; }
+.verify-home__ways span { color: var(--muted); font-size: .92rem; }
+.verify-home .btn { margin-top: 26px; }
+@media (min-width: 900px) { .verify-home__inner { grid-template-columns: 1.1fr 1fr; gap: 56px; } }
+/* The consent box sits in a field, so undo the full-width text input styling */
+.verify-page .fb-field .fb-check input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; padding: 0; margin-top: 4px; }
+
+/* The menu has nine links with Verify Identity: tighten it so it stays on one row at every desktop width */
+@media (min-width: 1000px) {
+  .nav__inner { gap: 12px; }
+  .nav__links { gap: 0; }
+  .nav__links a { padding: 8px 6px; font-size: .86rem; }
+  .nav__links a::after { left: 6px; right: 6px; }
+}
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .nav__inner { gap: 8px; }
+  .nav__links a { padding: 8px 4px; font-size: .82rem; }
+  .nav__links a::after { left: 4px; right: 4px; }
+}
+/* Side by side fields line up even when only one has a hint or an error */
+.verify-page .fb-field { align-content: start; }

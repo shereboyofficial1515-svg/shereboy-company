@@ -100,13 +100,14 @@
     if (dismiss) closeDialog(dismiss.closest('.modal'));
   });
 
-  function confirmDialog({ title = 'Are you sure?', text = '', ok = 'Delete' } = {}) {
+  function confirmDialog({ title = 'Are you sure?', text = '', ok = 'Delete', tone = 'danger' } = {}) {
     return new Promise((resolve) => {
       const modal = $('#confirmModal');
       $('#confirmTitle').textContent = title;
       $('#confirmText').textContent = text;
       const okBtn = $('#confirmOk');
       okBtn.textContent = ok;
+      okBtn.className = `btn btn--${tone}`;
       let answered = false;
       const finish = (v) => { if (answered) return; answered = true; okBtn.removeEventListener('click', onOk); resolve(v); };
       const onOk = () => { finish(true); closeDialog(modal); };
@@ -451,6 +452,8 @@
     security: { title: 'Security & Activity', load: () => loadActivity(), admin: true },
     system: { title: 'System', load: () => loadSystem(), admin: true },
     feedback: { title: 'Reviews & Feedback', load: () => window.FeedbackCenter && window.FeedbackCenter.load() },
+    identity: { title: 'Identity Verification Management', load: () => window.IdentityCenter && window.IdentityCenter.loadCards(), admin: true },
+    verifications: { title: 'Verification Requests', load: () => window.IdentityCenter && window.IdentityCenter.loadRequests(), admin: true },
     email: { title: 'Email Marketing', load: () => window.EmailCenter && window.EmailCenter.load(), admin: true }
   };
 

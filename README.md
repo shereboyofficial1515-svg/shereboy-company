@@ -272,6 +272,35 @@ who opted out; only that person's own confirmed request can. Removing a subscrib
 on the suppression list. **Individual emails** are for people who expect to hear from you, and are
 limited to 10 recipients per send and 50 per 24 hours. Bulk email goes only to confirmed subscribers.
 
+## 18. Staff ID cards and identity verification
+
+**Set up, in this order:**
+
+1. Back up the database, then run `database/migrations/2026-12-25-identity-verification.sql` in the
+   Supabase **SQL Editor**. It only adds new tables and is safe to run more than once.
+2. In Supabase **Storage**, check that the bucket `shereboy-private` exists and is **not public**.
+   Staff photographs are kept there.
+3. On Render, add `IDENTITY_TOKEN_SECRET` (`openssl rand -hex 32`). Set it before you register anyone
+   and keep it stable: after a change, a card can't be printed again until it gets a new QR code.
+4. Check that `APP_BASE_URL` is `https://shereboytechltd.site`, because printed QR codes contain it, and
+   that Resend is set up (section 17).
+5. Deploy, register one person, print the card, scan it with a phone and approve the request.
+
+**How it works:** only administrators (not editors) see **Admin > Identity Verification** and
+**Verification Requests**. A QR code holds a random address and nothing about the person. Scanning it
+opens the request form at `/verify`; it never approves anything. After an administrator checks the
+record and decides, the requester is emailed a private link that works for 30 days.
+
+**Good to know:**
+
+- Suspended, revoked and expired cards can't be approved, and result links already sent stop
+  confirming them. Revoking is permanent.
+- An unknown number gets the same answer as a real one, so the form can't be used to look up staff.
+- Sending a result again creates a new link and switches off the old one.
+- The audit log can't be edited or deleted through the database API.
+- Bots are held back by a hidden puzzle the browser solves, plus request limits. No outside CAPTCHA
+  account is needed.
+
 ## Project structure
 
 ```

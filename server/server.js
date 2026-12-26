@@ -34,6 +34,9 @@ const feedbackRoutes = require('./routes/feedback');
 const feedbackAdminRoutes = require('./routes/feedbackAdmin');
 const feedbackAssistRoutes = require('./routes/feedbackAssist');
 const feedbackComms = require('./feedbackComms');
+const identityRoutes = require('./routes/identity');
+const identityAdminRoutes = require('./routes/identityAdmin');
+const identityMail = require('./identityMail');
 const emailWebhookRoutes = require('./routes/emailWebhook');
 const emailMarketingRoutes = require('./routes/emailMarketing');
 const mailWorker = require('./mail/worker');
@@ -142,6 +145,8 @@ app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/feedback-admin', feedbackAdminRoutes);
 app.use('/api/feedback-admin', feedbackAssistRoutes);
+app.use('/api/identity', identityRoutes);
+app.use('/api/identity-admin', identityAdminRoutes);
 app.use('/api/email', emailMarketingRoutes);
 
 // Unknown API routes return JSON 404s (never the HTML app shell)
@@ -151,7 +156,7 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 app.get('/sitemap.xml', seo.sitemap);
 app.get('/robots.txt', seo.robots);
 // One address per page: drop trailing slashes, and never serve the raw page template
-app.get(/^\/(about|services|projects|contact|affiliate-products|feedback)\/$/, (req, res) => res.redirect(301, req.path.slice(0, -1) + (req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '')));
+app.get(/^\/(about|services|projects|contact|affiliate-products|feedback|verify)\/$/, (req, res) => res.redirect(301, req.path.slice(0, -1) + (req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '')));
 app.get('/index.html', (req, res) => res.redirect(301, '/'));
 // A page view starts waking SHEREBOY BLOG and SHEREBOY AFFILIATE CONCEPT in the
 // background. It returns immediately: pages never wait for those services.
@@ -164,6 +169,9 @@ app.get('/contact', pageRoute, seo.staticPage('contact'));
 app.get('/affiliate-products', pageRoute, seo.staticPage('affiliate'));
 app.get('/projects/:id', pageRoute, seo.projectPage);
 app.get('/feedback', pageRoute, seo.feedbackPage);
+app.get('/verify', pageRoute, seo.verifyPage);
+app.get('/verify/result/:token', seo.verifyResultPage);
+app.get('/verify/:token', seo.verifyPage); // the address inside every QR code
 app.get('/newsletter/confirm', seo.newsletterPage('confirm'));
 app.get('/newsletter/unsubscribe', seo.newsletterPage('unsubscribe'));
 // Old internal article URLs: articles now live on SHEREBOY BLOG — send visitors to the Insights section
@@ -224,5 +232,6 @@ app.listen(PORT, () => {
   seo.refreshSiteData();
   mailWorker.startWorker();
   feedbackComms.startSweeper();
+  identityMail.startSweeper();
   console.log(`SHEREBOY TECH LTD server running on port ${PORT}`);
 });
